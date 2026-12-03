@@ -1,6 +1,7 @@
 # Phase 1 notes — Razer Basilisk V3 X HyperSpeed
 
-USB fingerprinting of the dongle we had on hand. Radio-free; this is recon + ground truth not an attack step.
+USB fingerprinting of the dongle we had on hand. Radio-free; this is recon + ground truth,
+not an attack step.
 
 ## Identity
 - `lsusb`: `ID 1532:00b9 Razer USA, Ltd — Razer Basilisk V3 X HyperSpeed`
@@ -13,7 +14,10 @@ USB fingerprinting of the dongle we had on hand. Radio-free; this is recon + gro
 | 1 | Keyboard (composite: kbd + mouse + consumer + vendor) | 314 B | 0x82 IN |
 | 2 | Keyboard (boot, no report ID) | 61 B | 0x83 IN |
 
-**Key finding:** a mouse receiver that exposes keyboard HID interfaces — the surface that makes injected keystrokes land. Interface 2 is a textbook 8-byte boot keyboard (`[modifiers][reserved][key1..key6]`), which is the format a successful injection must reproduce on the host.
+**Key finding:** a mouse receiver that exposes keyboard HID interfaces — the surface that
+makes injected keystrokes land. Interface 2 is a textbook 8-byte boot keyboard
+(`[modifiers][reserved][key1..key6]`), which is the format a successful injection must
+reproduce on the host.
 
 ## Live USB capture (usbmon)
 502 packets; mouse reports stream on ep1 (8 bytes): `[buttons][pad][pan][wheel][X int16 LE][Y int16 LE]`.
