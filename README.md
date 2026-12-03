@@ -1,28 +1,20 @@
 # Wireless HID Injection on 2.4 GHz Mouse Dongles
 
-A team research project for the TU/e Offensive Cybersecurity course. We sniff the
-radio link between a budget wireless mouse and its USB dongle, reverse-engineer the
-protocol, and attempt to inject our own input — ideally keyboard HID frames — into
-the dongle **over the air, with no access to the target machine**.
+A team research project for the TU/e Offensive Cybersecurity course. We sniff the radio link between a budget wireless mouse and its USB dongle, reverse engineer the protocol, and attempt to inject our own input (ideally keyboard HID frames) into the dongle. Over the air, with no access to the target machine.
 
 > ⚠️ **Scope & responsible use.** Educational, lab-only, against hardware **we own**.
 > Do not point this at devices you don't control. This lives in a public repo — keep
 > real capture data out of it (see §8) and check the lecturer's policy before publishing
 > anything device-specific.
 
----
-
-## 1. Purpose & attack model
+### 1. Purpose & attack model
 
 Classic "MouseJack" (Bastille, 2016) class of bug: a 2.4 GHz HID dongle paired with a
-mouse may still accept **injected keyboard frames**, because its firmware never binds
-the paired device to a single HID type. Mouse movement is usually unencrypted;
-keyboard traffic sometimes isn't either. If we can speak the mouse's radio protocol,
-we can make the dongle type attacker-controlled keystrokes on the host.
+mouse may still accept injected keyboard frames, because its firmware never binds the paired device to a single HID type. Mouse movement is usually unencrypted.
+Keyboard traffic sometimes isn't either. If we can speak the mouse's radio protocol, we can make the dongle type keystrokes on the host.
 
-Our angle is **not** the turnkey Crazyradio + `jackit` toolchain. We build the capture
-and decoding ourselves on bare **nRF24L01+** modules, against **budget dongles with no
-public packet analysis**. That reverse-engineering *is* the contribution.
+Our angle is not the Crazyradio + `jackit` toolchain. We build the capture and decoding ourselves on bare nRF24L01+ modules, against budget dongles with no
+public packet analysis.
 
 ```mermaid
 flowchart LR
@@ -212,60 +204,6 @@ flowchart TD
   H --> I["Protocol map: X / Y / buttons / type"]
 ```
 
----
-
-## 7. Roadmap
-
-- **Phase 1 — USB fingerprinting (done for the Razer).** `lsusb -v` + `usbhid-dump` to
-  confirm the dongle exposes a keyboard interface (the injectable surface); teardown for
-  chip ID. *Deliverable: per-device USB profile + "is it even hearable?" verdict.*
-- **Phase 2 — RF capture & protocol ID.** Pseudo-promiscuous sniff → recover
-  address/channel/rate → decode the framing + payload. *Deliverable: a documented capture
-  and protocol description per device — counts even if a device turns out encrypted or
-  unhearable.*
-- **Phase 3 — Injection.** Spoof the address; test injected movement, then injected
-  keyboard frames. *PoC payload is benign (open an editor, type a marker string).*
-
----
-
-## 8. Repo layout & what to commit
-
-```
-.
-├── README.md             # this guide
-├── documentation.md      # project-level objective/plan writeup
-├── platformio.ini        # Teensy build config
-├── src/
-│   └── main.cpp          # promiscuous sniffer firmware
-├── host/
-│   └── sniff_decode.py   # ESB decoder / address recovery
-├── docs/                 # per-device protocol notes, wiring photos
-└── .gitignore
-```
-
-One board (Teensy 4.1), one `platformio.ini`/`src/` at repo root — per the team's
-standardization call, we are not branching into multiple firmware targets. Each run's
-results get committed under `docs/` instead of spawning new boards or new project
-folders; if a target (e.g. the Razer) turns out unhearable, the firmware here is
-adjusted in place rather than forked.
-
-**Commit:** firmware, host scripts, this guide, wiring notes, your per-device protocol
-findings in `docs/`, and `.gitignore`.
-
-**Do NOT commit:**
-- Build output (`.pio/`, `build/`) — in `.gitignore`.
-- **Raw captures (`*.pcapng`) containing third-party RF/USB traffic** — they can include
-  addresses of devices that aren't ours (a privacy issue, and repo bloat). Keep a small
-  *sanitised* sample in `docs/` if you need one; use git-LFS for anything large.
-- Recovered addresses of **non-lab** devices.
-- Anything the course marks as restricted.
-
-**Credit & licensing:** the repo is MIT-licensed. This reimplements public technique —
-credit Bastille Research (`mousejack`) and Travis Goodspeed (pseudo-promiscuous). A
-clean-room reimplementation stays MIT-compatible; **do not paste their GPL code in**, or
-the repo inherits GPL and the MIT license no longer holds.
-
----
 
 ## 9. Caveats
 
