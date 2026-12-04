@@ -26,3 +26,16 @@ Optional. It's active low and goes low when one of three things happens:
 a packet has been received (RX_DR)
 a packet was sent successfully (TX_DS)
 sending failed after the maximum number of retries (MAX_RT)
+
+![nRF24L01+ pinout](radio-pinout.svg)
+
+| Pin | nRF24L01+ | Teensy 4.1 | Description |
+|-----|-----------|------------|-------------|
+| 1 | GND | GND | Ground (square pad) |
+| 2 | VCC | 3.3V | Power, 1.9–3.6 V. Never 5 V. 10–100 µF cap across VCC/GND |
+| 3 | CE | 9 | Chip enable, active high. High = listen (RX), pulse ≥10 µs = send (TX) |
+| 4 | CSN | 10 | SPI chip select, active low |
+| 5 | SCK | 13 | SPI clock, up to 10 MHz |
+| 6 | MOSI | 11 | SPI data, Teensy → radio |
+| 7 | MISO | 12 | SPI data, radio → Teensy |
+| 8 | IRQ | 2 (optional) | Interrupt, active low: packet received, sent, or failed |

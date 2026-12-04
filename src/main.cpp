@@ -6,10 +6,14 @@
 // ALL real decoding (CRC validation, address recovery) happens on the host
 // in sniff_decode.py. Keeping the firmware dumb makes it easy to reason about.
 //
-// Wiring (nRF24L01+  ->  Teensy 4.1):
+// Wiring (nRF24L01+  ->  Teensy 4.1), matches notes/radio.md:
 //   GND -> GND         VCC -> 3V3        (10uF cap across VCC/GND at the module!)
 //   CE  -> 9           CSN -> 10
-//   SCK -> 13          MOSI-> 11         MISO -> 12         IRQ -> (unused)
+//   SCK -> 13          MOSI-> 11         MISO -> 12
+//   IRQ -> 2 (wired, but unused here — we poll FIFO_STATUS instead of using it)
+//
+// SCK/MOSI/MISO aren't set explicitly below: SPI.begin() uses the Teensy 4.1's
+// default hardware SPI pins, which already are 13/11/12 on this board.
 //
 // Data rate is fixed per build (see RATE below). Budget mice are usually 1M or
 // 2M, occasionally 250K — reflash once per rate until you see valid frames.
