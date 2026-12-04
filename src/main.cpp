@@ -15,8 +15,12 @@
 // SCK/MOSI/MISO aren't set explicitly below: SPI.begin() uses the Teensy 4.1's
 // default hardware SPI pins, which already are 13/11/12 on this board.
 //
-// Data rate is fixed per build (see RATE below). Budget mice are usually 1M or
-// 2M, occasionally 250K — reflash once per rate until you see valid frames.
+// Auto rate/preamble sweep: instead of reflashing once per combo, the
+// firmware now cycles through all 3 data rates x 2 pseudo-address values
+// (6 combos) on its own, COMBO_MS per combo, forever. A "## combo" marker
+// line is printed on every switch (it has no " : " in it, so sniff_decode.py
+// ignores it automatically — it's just there so a saved log can be split
+// back into per-combo segments by hand if needed).
 
 #include <Arduino.h>
 #include <SPI.h>
@@ -24,9 +28,17 @@
 static const uint8_t PIN_CE  = 9;
 static const uint8_t PIN_CSN = 10;
 
-// --- choose ONE data rate per build ---
-#define RATE_CODE 0x0E   // 0x0E = 2Mbps, 0x06 = 1Mbps, 0x26 = 250kbps
-#define RATE_TAG  2      // just a label printed on each line (2 / 1 / 0)
+static const uint32_t COMBO_MS = 10000;  // ms to spend on each rate/preamble combo
+
+struct ComboCfg { uint8_t rate_code; uint8_t rate_tag; uint8_t pre; };
+// rate_code: 0x0E=2Mbps, 0x06=1Mbps, 0x26=250kbps. rate_tag: label only (2/1/0).
+// pre: pseudo-address byte, repeated twice (0xAA,0xAA or 0x55,0x55).
+static const ComboCfg COMBOS[] = {
+  {0x0E, 2, 0xAA}, {0x0E, 2, 0x55},
+  {0x06, 1, 0xAA}, {0x06, 1, 0x55},
+  {0x26, 0, 0xAA}, {0x26, 0, 0x55},
+};
+static const uint8_t NUM_COMBOS = sizeof(COMBOS) / sizeof(COMBOS[0]);
 
 // nRF24 registers
 enum { CONFIG=0x00, EN_AA=0x01, EN_RXADDR=0x02, SETUP_AW=0x03, RF_CH=0x05,
@@ -63,14 +75,14 @@ static void readPayload(uint8_t* b, uint8_t n){
   csn(1); SPI.endTransaction();
 }
 
-static void promiscSetup(){
+static void promiscSetup(const ComboCfg &cfg){
   ce(0);
   wreg(CONFIG, 0x00); delay(2);        // power down while we configure
   wreg(EN_AA, 0x00);                   // THE key bits for sniffing:
   wreg(EN_RXADDR, 0x01);               //  - pipe 0 only
   wreg(SETUP_AW, 0x00);                //  - 2-byte address (datasheet calls this illegal; it works)
-  wreg(RF_SETUP, RATE_CODE);           //  - data rate
-  uint8_t promisc[2] = {0xAA, 0xAA};   //  - preamble-like pseudo address (try 0x55,0x55 too)
+  wreg(RF_SETUP, cfg.rate_code);       //  - data rate
+  uint8_t promisc[2] = {cfg.pre, cfg.pre};  //  - preamble-like pseudo address
   wregN(RX_ADDR_P0, promisc, 2);
   wreg(RX_PW_P0, 32);                  //  - grab a fixed 32 bytes every time
   wreg(DYNPD, 0x00);
@@ -86,17 +98,42 @@ static inline bool rxReady(){ return (rreg(FIFO_STATUS) & 0x01) == 0; } // RX_EM
 static uint8_t ch = 2;
 static uint32_t lastHop = 0;
 
+static uint8_t comboIdx = 0;
+static uint32_t comboStart = 0;
+static uint8_t currentRateTag = 0;
+
+static void printComboMarker(){
+  const ComboCfg &c = COMBOS[comboIdx];
+  Serial.print("## combo idx="); Serial.print(comboIdx);
+  Serial.print(" rate="); Serial.print(c.rate_tag);
+  Serial.print(" pre=0x"); Serial.print(c.pre, HEX);
+  Serial.print(" t="); Serial.println(millis());
+}
+
 void setup(){
   Serial.begin(115200);
   pinMode(PIN_CE, OUTPUT); pinMode(PIN_CSN, OUTPUT);
   csn(1); ce(0);
   SPI.begin();
   delay(100);
-  promiscSetup();
+  currentRateTag = COMBOS[comboIdx].rate_tag;
+  promiscSetup(COMBOS[comboIdx]);
   ce(1); delay(2);
+  comboStart = millis();
+  printComboMarker();
 }
 
 void loop(){
+  if(millis() - comboStart > COMBO_MS){        // auto-advance to the next combo
+    comboIdx = (comboIdx + 1) % NUM_COMBOS;
+    currentRateTag = COMBOS[comboIdx].rate_tag;
+    promiscSetup(COMBOS[comboIdx]);
+    ce(1); delay(2);
+    ch = 2; lastHop = millis();
+    comboStart = millis();
+    printComboMarker();
+  }
+
   if(millis() - lastHop > 4){          // discovery sweep: hop every ~4ms
     if(++ch > 83) ch = 2;
     ce(0); wreg(RF_CH, ch); cmd(FLUSH_RX); ce(1);
@@ -106,7 +143,7 @@ void loop(){
     uint8_t buf[32];
     readPayload(buf, 32);
     wreg(STATUS, 0x40);                // clear RX_DR
-    Serial.print(RATE_TAG); Serial.print(' ');
+    Serial.print(currentRateTag); Serial.print(' ');
     Serial.print(ch); Serial.print(" : ");
     for(uint8_t i=0;i<32;i++){ if(buf[i]<16) Serial.print('0'); Serial.print(buf[i], HEX); }
     Serial.println();

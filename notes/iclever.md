@@ -47,4 +47,20 @@ Raw HID report descriptors (`usbhid-dump -e descriptor`, interfaces 0 and 1 of `
  00 26 FF 00 95 06 81 00 C0
 ```
 
-Verdict: like the Razer, this dongle exposes a genuine injectable keyboard surface — if anything a richer one, since the mouse interface itself also carries media-key and power-control reports on top of the plain pointer data. Unlike the Razer though, the budget OEM angle (Areson/Compx, no public teardown) means the radio chip underneath is still unconfirmed — need the physical teardown (read the chip markings) and the actual RF capture (Phase 2, now that the nRF24L01+ module is in hand) to know if it's really ESB/hearable, same as the open question already flagged for this device in `documentation.md`.
+Verdict (USB side): like the Razer, this dongle exposes a genuine injectable keyboard surface — if anything a richer one, since the mouse interface itself also carries media-key and power-control reports on top of the plain pointer data. Unlike the Razer though, the budget OEM angle (Areson/Compx, no public teardown) means the radio chip underneath was unconfirmed at this stage — see the RF capture below.
+
+## RF capture (Phase 2) — FAILED, no signal heard
+
+Wiring and SPI link were independently validated first (`archive/wiring_test.cpp`, using the RF24 library's own `begin()`/`isChipConnected()`/register read-back): **PASS**. So the negative result below is not a wiring or SPI problem.
+
+Tested with the nRF24L01+ physically right next to the dongle, mouse confirmed in its 2.4GHz mode (not Bluetooth), moved/clicked/scrolled continuously during every capture window. Swept all 3 ESB data rates x both common pseudo-promiscuous-address values (6 combos total — `main.cpp` now cycles through these automatically every `COMBO_MS` = 10s, printing a `## combo` marker line on each switch):
+
+| Rate | `0xAA 0xAA` pseudo-address | `0x55 0x55` pseudo-address |
+|---|---|---|
+| 2 Mbps | 4 one-off CRC hits (noise) | 1 one-off CRC hit (noise) |
+| 1 Mbps | 0 hits (raw throughput confirmed heavy: 2925 candidate blobs in 8s, so the radio wasn't silent — nothing just passed CRC) | 1 one-off CRC hit (noise) |
+| 250 kbps | 0 hits | 0 hits |
+
+**No address ever repeated across any combo or any capture window.** A real locked-on device would show the *same* 5-byte address recurring dozens of times per window of continuous movement; what we got instead was scattered one-off CRC coincidences — the expected false-positive rate from pure noise, not a real link.
+
+Conclusion: this dongle is not giving up an ESB signal to this technique. Per the earlier note on distinguishing causes — "no traffic at all" (what we see here) is the signature of a genuinely incompatible/non-Nordic radio chip, *not* of an ESB link with encrypted payload (encryption would still show a repeating, CRC-valid address, just with unreadable payload bytes). Still need the physical teardown (chip marking) to confirm this isn't a technique/config bug instead — not done yet (no screwdriver on hand at time of testing).
